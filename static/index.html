@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Stock Pro">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="/static/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>Stock-Assistant Pro</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --dim: #94a3b8;
+      --green: #22c55e; --red: #ef4444; --blue: #3b82f6; --gold: #f59e0b;
+    }
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{
+      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background:var(--bg); color:var(--text); min-height:100dvh;
+      padding-top:var(--safe-top); padding-bottom:calc(60px + var(--safe-bottom));
+    }
+
+    /* Search */
+    .search-bar{
+      position:sticky; top:0; z-index:20; padding:10px 16px;
+      background:var(--bg); border-bottom:1px solid rgba(255,255,255,0.06);
+    }
+    .search-bar input{
+      width:100%; padding:10px 16px; border-radius:24px; border:none;
+      background:var(--card); color:var(--text); font-size:15px; outline:none;
+      font-family:inherit;
+    }
+    .search-bar input::placeholder{color:var(--dim)}
+    .search-results{
+      position:absolute; top:56px; left:16px; right:16px;
+      background:var(--card); border-radius:12px; overflow:hidden; display:none;
+      box-shadow:0 8px 32px rgba(0,0,0,0.4); max-height:320px; overflow-y:auto;
+    }
+    .search-results.show{display:block}
+    .search-item{
+      padding:12px 16px; border-bottom:1px solid rgba(255,255,255,0.04); cursor:pointer;
+      display:flex; justify-content:space-between; align-items:center;
+    }
+    .search-item:active{background:rgba(255,255,255,0.06)}
+    .search-item .sn{font-weight:600; font-size:14px}
+    .search-item .sc{font-size:11px; color:var(--dim); margin-left:6px}
+    .search-item .sp{font-size:13px; font-weight:600}
+
+    /* Stats */
+    .stats{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:12px 16px}
+    .stat-card{background:var(--card); border-radius:12px; padding:12px; text-align:center}
+    .stat-card .val{font-size:22px; font-weight:700; color:var(--blue)}
+    .stat-card .lbl{font-size:11px; color:var(--dim); margin-top:2px}
+
+    /* List */
+    .list{padding:0 16px 20px; display:flex; flex-direction:column; gap:10px}
+    .stock-card{
+      background:var(--card); border-radius:14px; padding:14px; cursor:pointer;
+      border:1px solid rgba(255,255,255,0.04); transition:transform 0.12s;
+    }
+    .stock-card:active{transform:scale(0.985)}
+    .stock-top{display:flex; justify-content:space-between; align-items:flex-start}
+    .stock-name{font-size:15px; font-weight:600}
+    .stock-code{font-size:11px; color:var(--dim)}
+    .star-btn{background:none;border:none;font-size:18px;cursor:pointer;padding:0 4px;line-height:1}
+    .star-btn.active{filter:none}
+    .star-btn:not(.active){filter:grayscale(1);opacity:0.4}
+    .stock-score{font-size:26px; font-weight:800; text-align:right; line-height:1}
+    .score-s{color:var(--green)} .score-a{color:var(--blue)} .score-b{color:var(--gold)}
+    .stock-meta{display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:10px}
+    .meta-item{text-align:center}.meta-item .mv{font-size:14px;font-weight:700}.meta-item .ml{font-size:10px;color:var(--dim)}
+    .stock-brief{margin-top:8px;font-size:12px;color:var(--dim);padding:6px 10px;background:rgba(255,255,255,0.03);border-radius:8px}
+    .chg-pos{color:var(--red)} .chg-neg{color:var(--green)}
+
+    /* Bottom Nav */
+    .nav{
+      position:fixed; bottom:0; left:0; right:0; z-index:20;
+      padding:8px 16px calc(8px + var(--safe-bottom));
+      background:var(--card); border-top:1px solid rgba(255,255,255,0.06);
+      display:flex; justify-content:space-around;
+    }
+    .nav button{
+      background:none; border:none; color:var(--dim); font-size:12px; padding:6px 12px;
+      border-radius:8px; cursor:pointer; font-family:inherit; transition:all 0.15s;
+    }
+    .nav button.active,.nav button:active{color:#fff; background:rgba(59,130,246,0.15)}
+
+    /* K-line Modal */
+    .modal-overlay{
+      position:fixed; inset:0; z-index:50; background:rgba(0,0,0,0.7);
+      display:none; justify-content:center; align-items:center;
+      padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0;
+    }
+    .modal-overlay.show{display:flex}
+    .modal{
+      background:var(--bg); border-radius:16px; width:94vw; max-width:600px;
+      max-height:90vh; overflow-y:auto; border:1px solid rgba(255,255,255,0.1);
+    }
+    .modal-header{
+      padding:16px; display:flex; justify-content:space-between; align-items:center;
+      border-bottom:1px solid rgba(255,255,255,0.06);
+    }
+    .modal-header h3{font-size:18px}.modal-close{background:none;border:none;color:var(--dim);font-size:24px;cursor:pointer}
+    .modal-body{padding:12px}
+    #klineChart{width:100%;height:340px}
+    .modal-scores{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+    .modal-score-item{text-align:center;padding:10px;background:var(--card);border-radius:10px}
+    .modal-score-item .msv{font-size:18px;font-weight:700}
+    .modal-score-item .msl{font-size:10px;color:var(--dim);margin-top:2px}
+    .tf-btn{background:rgba(255,255,255,0.06);border:none;color:var(--dim);padding:4px 10px;border-radius:6px;font-size:12px;cursor:pointer;font-family:inherit}
+    .tf-btn.active{background:var(--blue);color:#fff}
+    .modal-actions{display:flex;gap:10px;padding:12px 0}
+    .modal-actions button{
+      flex:1; padding:10px; border-radius:10px; border:none; font-size:14px;
+      font-weight:600; cursor:pointer; font-family:inherit;
+    }
+    .btn-star{background:var(--gold); color:#000}
+    .btn-backtest{background:var(--blue); color:#fff}
+
+    /* Loader */
+    .loader{display:flex;justify-content:center;padding:40px}
+    .spinner{width:28px;height:28px;border:3px solid rgba(255,255,255,0.1);border-top-color:var(--blue);border-radius:50%;animation:spin 0.8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .empty{text-align:center;padding:50px 20px;color:var(--dim)}
+    .empty .icon{font-size:40px;margin-bottom:8px}
+  </style>
+</head>
+<body>
+
+<!-- Search -->
+<div class="search-bar">
+  <input type="text" id="searchInput" placeholder="搜索股票代码或名称..." autocomplete="off">
+  <div class="search-results" id="searchResults"></div>
+</div>
+
+<!-- Stats -->
+<div class="stats">
+  <div class="stat-card"><div class="val" id="statCount">--</div><div class="lbl">≥75分标的</div></div>
+  <div class="stat-card"><div class="val" id="statTop">--</div><div class="lbl">最高评分</div></div>
+  <div class="stat-card"><div class="val" id="statAvg">--</div><div class="lbl">平均评分</div></div>
+</div>
+
+<!-- Content -->
+<div class="list" id="contentList"><div class="loader"><div class="spinner"></div></div></div>
+
+<!-- Bottom Nav -->
+<div class="nav">
+  <button id="navStocks" class="active" onclick="switchTab('stocks')">选股</button>
+  <button id="navWatch" onclick="switchTab('watch')">⭐ 自选</button>
+  <button id="navSectors" onclick="switchTab('sectors')">板块</button>
+  <button id="navBacktest" onclick="switchTab('backtest')">回测</button>
+</div>
+
+<!-- K-line Modal -->
+<div class="modal-overlay" id="klineModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div><h3 id="modalTitle">--</h3><span style="font-size:12px;color:var(--dim)" id="modalCode"></span></div>
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap" id="tfSelector">
+        <button class="tf-btn active" onclick="switchTF('intraday')">分时</button>
+        <button class="tf-btn" onclick="switchTF('5min')">五日</button>
+        <button class="tf-btn" onclick="switchTF('day')">日K</button>
+        <button class="tf-btn" onclick="switchTF('week')">周K</button>
+        <button class="tf-btn" onclick="switchTF('month')">月K</button>
+      </div>
+      <div id="klineChart"></div>
+      <div class="modal-scores" id="modalScores"></div>
+      <div class="modal-actions">
+        <button class="btn-star" id="modalStarBtn" onclick="toggleWatchFromModal()">⭐ 加入自选</button>
+        <button class="btn-backtest" onclick="closeModal();switchTab('backtest')">📈 回测</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================
+// State
+// ============================
+let currentTab = 'stocks';
+let watchlist = new Set();
+let stocksData = [];
+let sectorsData = [];
+let modalStock = null;
+let klineChart = null;
+let currentTF = 'day';
+let currentCode = null;
+
+// ============================
+// API
+// ============================
+const A = {
+  async get(url){ const r=await fetch(url); if(!r.ok)throw Error(r.status); return r.json() },
+  async post(url,body){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json() },
+  async del(url){ const r=await fetch(url,{method:'DELETE'}); return r.json() },
+};
+
+// ============================
+// Tab switching
+// ============================
+function switchTab(tab){
+  currentTab = tab;
+  ['navStocks','navWatch','navSectors','navBacktest'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById('nav'+tab[0].toUpperCase()+tab.slice(1)).classList.add('active');
+  if(tab==='stocks') loadStocks();
+  else if(tab==='watch') loadWatchlist();
+  else if(tab==='sectors') loadSectors();
+  else if(tab==='backtest') doBacktest();
+}
+
+// ============================
+// Search
+// ============================
+let searchTimer;
+document.getElementById('searchInput').addEventListener('input', function(){
+  clearTimeout(searchTimer);
+  const q = this.value.trim();
+  if(!q){ document.getElementById('searchResults').classList.remove('show'); return; }
+  searchTimer = setTimeout(()=>search(q), 250);
+});
+document.addEventListener('click', e=>{ if(!e.target.closest('.search-bar')) document.getElementById('searchResults').classList.remove('show'); });
+
+async function search(q){
+  try{
+    const data = await A.get(`/api/search?q=${encodeURIComponent(q)}`);
+    const el = document.getElementById('searchResults');
+    if(!data.results.length){ el.innerHTML='<div class="search-item" style="color:var(--dim)">无匹配结果</div>'; el.classList.add('show'); return; }
+    el.innerHTML = data.results.map(s=>`
+      <div class="search-item" onclick="openKline('${s.code}','${s.name}')">
+        <div><span class="sn">${esc(s.name)}</span><span class="sc">${s.code}</span></div>
+        <span class="sp ${s.change_pct>=0?'chg-pos':'chg-neg'}">${chgSign(s.change_pct)}%</span>
+      </div>`).join('');
+    el.classList.add('show');
+  }catch(e){}
+}
+
+// ============================
+// Stock list
+// ============================
+async function loadStocks(){
+  const list = document.getElementById('contentList');
+  list.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  try{
+    const data = await A.get('/api/stocks');
+    stocksData = data.data || [];
+    document.getElementById('statCount').textContent = data.count;
+    document.getElementById('statTop').textContent = stocksData[0]?.score||'--';
+    document.getElementById('statAvg').textContent = stocksData.length ? Math.round(stocksData.reduce((s,x)=>s+x.score,0)/stocksData.length) : '--';
+    if(!stocksData.length){ list.innerHTML='<div class="empty"><div class="icon">📭</div><p>暂无 ≥75 分标的</p></div>'; return; }
+    renderCards(stocksData);
+  }catch(e){ list.innerHTML='<div class="empty"><div class="icon">❌</div><p>加载失败</p></div>'; }
+}
+
+async function loadWatchlist(){
+  const list = document.getElementById('contentList');
+  list.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  try{
+    const data = await A.get('/api/watchlist');
+    watchlist = new Set(data.data.map(s=>s.code));
+    document.getElementById('statCount').textContent = data.count;
+    document.getElementById('statTop').textContent = '--';
+    document.getElementById('statAvg').textContent = '--';
+    if(!data.data.length){ list.innerHTML='<div class="empty"><div class="icon">⭐</div><p>还没有自选股</p><p style="font-size:12px;color:var(--dim);margin-top:4px">点击股票旁边的 ☆ 添加</p></div>'; return; }
+    // Format like stock cards
+    const cards = data.data.map(s=>({
+      code:s.code, name:s.name, price:s.price, change_pct:s.change_pct,
+      score:0, trend:0, fund:0, theme:0, momentum:0,
+      fund_net:'--', brief:'自选关注', pe:0, turnover:0,
+      profit_growth:0
+    }));
+    renderCards(cards);
+  }catch(e){ list.innerHTML='<div class="empty"><div class="icon">❌</div><p>加载失败</p></div>'; }
+}
+
+function renderCards(stocks){
+  const list = document.getElementById('contentList');
+  list.innerHTML = stocks.map(s=>{
+    const isWatched = watchlist.has(s.code);
+    return `
+    <div class="stock-card" onclick="openKline('${s.code}','${esc(s.name)}')">
+      <div class="stock-top">
+        <div>
+          <div class="stock-name">${esc(s.name)} <span class="stock-code">${s.code}</span></div>
+          <div style="font-size:13px;margin-top:2px">
+            <span class="${s.change_pct>=0?'chg-pos':'chg-neg'}">${chgSign(s.change_pct)}%</span>
+            <span style="color:var(--dim);margin-left:6px">¥${s.price?.toFixed(2)||'--'}</span>
+            <button class="star-btn ${isWatched?'active':''}" onclick="event.stopPropagation();${isWatched?`removeWatch('${s.code}')`:`addWatch('${s.code}')`}" title="${isWatched?'取消自选':'加入自选'}">⭐</button>
+          </div>
+        </div>
+        ${s.score ? `<div class="stock-score ${s.score>=90?'score-s':s.score>=80?'score-a':'score-b'}">${s.score}</div>` : ''}
+      </div>
+      ${s.score ? `
+      <div class="stock-meta">
+        <div class="meta-item"><div class="mv">${s.trend}</div><div class="ml">趋势</div></div>
+        <div class="meta-item"><div class="mv">${s.fund}</div><div class="ml">主力</div></div>
+        <div class="meta-item"><div class="mv">${s.theme}</div><div class="ml">题材</div></div>
+        <div class="meta-item"><div class="mv">${s.momentum}</div><div class="ml">动量</div></div>
+      </div>
+      <div class="stock-brief">💰 ${esc(s.fund_net)} | 📝 ${esc(s.brief)}</div>
+      ` : '<div class="stock-brief">自选关注中</div>'}
+    </div>`;
+  }).join('');
+}
+
+// ============================
+// Watchlist operations
+// ============================
+async function addWatch(code){
+  await A.post('/api/watchlist',{code});
+  watchlist.add(code);
+  if(currentTab==='stocks') renderCards(stocksData);
+  else if(currentTab==='watch') loadWatchlist();
+}
+async function removeWatch(code){
+  await A.del(`/api/watchlist/${code}`);
+  watchlist.delete(code);
+  if(currentTab==='stocks') renderCards(stocksData);
+  else if(currentTab==='watch') loadWatchlist();
+}
+
+// ============================
+// Sectors
+// ============================
+async function loadSectors(){
+  const list = document.getElementById('contentList');
+  list.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  document.getElementById('statCount').textContent = '--';
+  document.getElementById('statTop').textContent = '--';
+  document.getElementById('statAvg').textContent = '--';
+  try{
+    const data = await A.get('/api/sectors');
+    sectorsData = data.data || [];
+    if(!sectorsData.length){ list.innerHTML='<div class="empty"><div class="icon">📂</div><p>暂无板块数据</p></div>'; return; }
+    document.getElementById('statCount').textContent = sectorsData.length;
+    list.innerHTML = sectorsData.map(b=>{
+      const name = b['板块名称']||b['name']||'未知';
+      const chg = parseFloat(b['涨跌幅']||b['change_pct']||0);
+      return `<div class="stock-card" style="padding:12px 16px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-weight:600">${esc(String(name))}</span>
+          <span class="${chg>=0?'chg-pos':'chg-neg'}" style="font-weight:700">${chgSign(chg)}%</span>
+        </div></div>`;
+    }).join('');
+  }catch(e){ list.innerHTML='<div class="empty"><div class="icon">❌</div><p>加载失败</p></div>'; }
+}
+
+// ============================
+// Backtest
+// ============================
+async function doBacktest(){
+  const list = document.getElementById('contentList');
+  document.getElementById('statCount').textContent = '--';
+  document.getElementById('statTop').textContent = '--';
+  document.getElementById('statAvg').textContent = '--';
+
+  document.getElementById('btWatchCount') && (document.getElementById('btWatchCount').textContent = watchlist.size);
+  list.innerHTML = `
+    <div class="stock-card">
+      <h3 style="margin-bottom:8px">🧪 回测策略配置</h3>
+      <p style="font-size:12px;color:var(--dim);margin-bottom:12px">修改参数后点「运行回测」查看结果</p>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+        <div>
+          <label style="font-size:11px;color:var(--dim)">回测天数</label>
+          <input id="btDays" type="number" value="90" min="5" max="365" style="width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:var(--bg);color:var(--text);font-family:inherit;font-size:14px">
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--dim)">初始资金</label>
+          <input id="btCapital" type="number" value="100000" min="10000" step="10000" style="width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:var(--bg);color:var(--text);font-family:inherit;font-size:14px">
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--dim)">买入阈值 (评分≥)</label>
+          <input id="btBuy" type="number" value="75" min="0" max="100" step="1" style="width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:var(--bg);color:var(--text);font-family:inherit;font-size:14px">
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--dim)">卖出阈值 (评分<)</label>
+          <input id="btSell" type="number" value="50" min="0" max="100" step="1" style="width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:var(--bg);color:var(--text);font-family:inherit;font-size:14px">
+        </div>
+        <div>
+          <label style="font-size:11px;color:var(--dim)">持仓数量</label>
+          <input id="btTopN" type="number" value="5" min="1" max="20" style="width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:var(--bg);color:var(--text);font-family:inherit;font-size:14px">
+        </div>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer;font-size:13px;color:var(--text)">
+        <input type="checkbox" id="btWatchlist" style="width:18px;height:18px;accent-color:var(--blue)">
+        ⭐ 仅回测自选股（共 <span id="btWatchCount">0</span> 只）
+      </label>
+
+      <details style="margin-bottom:12px;font-size:12px;color:var(--dim)">
+        <summary style="cursor:pointer;color:var(--blue);font-weight:600">📖 策略说明</summary>
+        <div style="margin-top:8px;padding:10px;background:rgba(0,0,0,0.2);border-radius:8px;line-height:1.8">
+          <b>1. 选股阶段</b><br>
+          运行两阶段评分引擎，从全市场筛选评分最高的股票。<br>
+          • <b>趋势因子 (40%)</b>：涨跌幅 + 换手率推算趋势强度<br>
+          • <b>主力因子 (20%)</b>：主力资金净流入规模<br>
+          • <b>题材因子 (20%)</b>：个股 vs 板块相对强弱<br>
+          • <b>动量因子 (20%)</b>：涨跌幅 + 换手率适宜度<br><br>
+          <b>2. 交易阶段</b><br>
+          取 Top N 只评分 ≥ 买入阈值的股票。<br>
+          每只以首日开盘价<b>满仓</b>买入，持有 N 天后以收盘价卖出。<br>
+          盈利计入总资金，继续下一只。（等权重，顺序执行）<br><br>
+          <b>3. 简化假设</b><br>
+          • 无交易手续费 / 无滑点<br>
+          • 单只满仓（不分仓）<br>
+          • 买入后持有至期末，无中途止损<br>
+          • 使用最新评分选股（非逐日动态调仓）
+        </div>
+      </details>
+
+      <button onclick="runBacktest()" style="width:100%;padding:12px;border-radius:10px;border:none;background:var(--blue);color:#fff;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit">▶ 运行回测</button>
+      <div id="btResults"></div>
+    </div>`;
+}
+
+async function runBacktest(){
+  const useWL = document.getElementById('btWatchlist').checked;
+  const params = {
+    days: parseInt(document.getElementById('btDays').value)||90,
+    initial_capital: parseFloat(document.getElementById('btCapital').value)||100000,
+    buy_threshold: parseFloat(document.getElementById('btBuy').value)||75,
+    sell_threshold: parseFloat(document.getElementById('btSell').value)||50,
+    top_n: parseInt(document.getElementById('btTopN').value)||5,
+    use_watchlist: useWL,
+    codes: useWL ? [...watchlist] : null,
+  };
+  const res = document.getElementById('btResults');
+  res.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  try{
+    const data = await A.post('/backtest',params);
+    if(data.strategy){
+      document.getElementById('statCount').textContent = data.trade_count||0;
+      document.getElementById('statTop').textContent = (data.total_return_pct||0)>=0?'盈利':'亏损';
+      document.getElementById('statAvg').textContent = chgSign(data.total_return_pct||0)+'%';
+    }
+    res.innerHTML = `
+      <div style="margin-top:12px">
+        <div class="stats" style="padding:0">
+          <div class="stat-card"><div class="val ${(data.total_return_pct||0)>=0?'chg-pos':'chg-neg'}" style="font-size:26px">${chgSign(data.total_return_pct||0)}%</div><div class="lbl">总收益率</div></div>
+          <div class="stat-card"><div class="val">¥${(data.final_capital||0).toLocaleString()}</div><div class="lbl">最终资金</div></div>
+          <div class="stat-card"><div class="val">${data.trade_count||0}</div><div class="lbl">交易次数</div></div>
+        </div>
+        ${data.strategy ? `<div style="margin-top:8px;padding:8px 10px;background:rgba(59,130,246,0.1);border-radius:8px;font-size:11px;color:var(--dim)">📋 ${esc(data.strategy.description)}</div>` : ''}
+        ${(data.trades||[]).map(t=>`
+          <div style="margin-top:6px;padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:8px;font-size:12px">
+            <b>${esc(t.name)}</b> (${t.code}) ¥${t.buy_price}→¥${t.sell_price}
+            <span class="${t.return_pct>=0?'chg-pos':'chg-neg'}">${chgSign(t.return_pct)}%</span>
+          </div>`).join('')}
+      </div>`;
+  }catch(e){ res.innerHTML='<div class="empty"><div class="icon">❌</div><p>回测失败: '+esc(e.message)+'</p></div>'; }
+}
+
+// ============================
+// K-line Modal
+// ============================
+function switchTF(tf){
+  currentTF = tf;
+  document.querySelectorAll('.tf-btn').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+  if(currentCode) loadKlineData(currentCode);
+}
+
+async function openKline(code, name){
+  modalStock = {code, name};
+  currentCode = code;
+  currentTF = 'day';
+  document.getElementById('modalTitle').textContent = name;
+  document.getElementById('modalCode').textContent = code;
+  document.getElementById('klineModal').classList.add('show');
+  document.querySelectorAll('.tf-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelector('.tf-btn[onclick*=\"day\"]').classList.add('active');
+  const isWatched = watchlist.has(code);
+  document.getElementById('modalStarBtn').textContent = isWatched ? '⭐ 取消自选' : '☆ 加入自选';
+  document.getElementById('modalStarBtn').style.background = isWatched ? '#ef4444' : 'var(--gold)';
+  document.getElementById('modalStarBtn').style.color = isWatched ? '#fff' : '#000';
+
+  // Stock detail with score
+  loadStockScore(code);
+  loadKlineData(code);
+}
+
+async function loadStockScore(code){
+  document.getElementById('modalScores').innerHTML='<div style=\"text-align:center;color:var(--dim);padding:8px\">加载评分中...</div>';
+  // Try from existing data first
+  const cached = stocksData.find(s=>s.code===code);
+  if(cached && cached.score){
+    document.getElementById('modalScores').innerHTML = `
+      <div class=\"modal-score-item\"><div class=\"msv\">${cached.score}</div><div class=\"msl\">综合评分</div></div>
+      <div class=\"modal-score-item\"><div class=\"msv\">${cached.trend||'--'}</div><div class=\"msl\">趋势(40%)</div></div>
+      <div class=\"modal-score-item\"><div class=\"msv\">${cached.fund||'--'}</div><div class=\"msl\">主力(20%)</div></div>
+      <div class=\"modal-score-item\"><div class=\"msv\">${cached.theme||'--'}</div><div class=\"msl\">题材(20%)</div></div>`;
+    return;
+  }
+  // Fetch single stock score from API
+  try{
+    const d = await A.get(`/api/stock/${code}`);
+    if(d && d.score){
+      document.getElementById('modalScores').innerHTML = `
+        <div class=\"modal-score-item\"><div class=\"msv\">${d.score}</div><div class=\"msl\">综合评分</div></div>
+        <div class=\"modal-score-item\"><div class=\"msv\">${d.trend||'--'}</div><div class=\"msl\">趋势(40%)</div></div>
+        <div class=\"modal-score-item\"><div class=\"msv\">${d.fund||'--'}</div><div class=\"msl\">主力(20%)</div></div>
+        <div class=\"modal-score-item\"><div class=\"msv\">${d.theme||'--'}</div><div class=\"msl\">题材(20%)</div></div>`;
+    }else{
+      document.getElementById('modalScores').innerHTML='<div style=\"text-align:center;color:var(--dim);padding:8px\">暂无评分数据</div>';
+    }
+  }catch(e){
+    document.getElementById('modalScores').innerHTML='<div style=\"text-align:center;color:var(--dim);padding:8px\">评分获取失败</div>';
+  }
+}
+
+async function loadKlineData(code){
+  document.getElementById('klineChart').innerHTML='<div class=\"loader\"><div class=\"spinner\"></div></div>';
+  try{
+    const count = currentTF==='intraday'?240:(currentTF==='5min'?48:120);
+    const data = await A.get(`/api/kline/${code}?type=${currentTF}&count=${count}`);
+    if(data.type==='intraday' && data.intraday){
+      renderIntraday(data);
+    }else{
+      renderKline(data);
+    }
+  }catch(e){
+    document.getElementById('klineChart').innerHTML='<div class=\"empty\"><div class=\"icon\">📊</div><p>K线数据不可用</p></div>';
+  }
+}
+
+function renderIntraday(data){
+  const dom = document.getElementById('klineChart');
+  dom.innerHTML='';
+  if(klineChart) klineChart.dispose();
+  const d = data.intraday;
+  const prices = d.prices || [];
+  const vols = d.volumes || [];
+  const pre = d.pre_close || 0;
+  const times = prices.map(p=>p[0].replace(/^(\d{2})(\d{2})/,'$1:$2'));
+  const vals = prices.map(p=>p[1]);
+  const volData = vols.map(v=>v[1]);
+
+  klineChart = echarts.init(dom,'dark');
+  klineChart.setOption({
+    backgroundColor:'#0f172a',animation:false,
+    grid:[{left:'8%',right:'3%',top:'5%',height:'52%'},{left:'8%',right:'3%',top:'65%',height:'28%'}],
+    xAxis:[
+      {type:'category',data:times,gridIndex:0,axisLine:{lineStyle:{color:'#334155'}},axisLabel:{color:'#94a3b8',fontSize:9,interval:30}},
+      {type:'category',data:times,gridIndex:1,axisLine:{lineStyle:{color:'#334155'}},axisLabel:{show:false}}
+    ],
+    yAxis:[
+      {type:'value',gridIndex:0,scale:true,splitLine:{lineStyle:{color:'#1e293b'}},axisLabel:{color:'#94a3b8',fontSize:9},min:Math.min(...vals)*0.98,max:Math.max(...vals)*1.02},
+      {type:'value',gridIndex:1,splitLine:{show:false},axisLabel:{color:'#94a3b8',fontSize:8}}
+    ],
+    series:[
+      {name:'价格',type:'line',xAxisIndex:0,yAxisIndex:0,data:vals,areaStyle:{color:'rgba(59,130,246,0.15)'},lineStyle:{width:1.5,color:'#3b82f6'},symbol:'none',markLine:{silent:true,data:[{yAxis:pre,label:{formatter:'昨收 {c}',color:'#94a3b8'},lineStyle:{color:'#f59e0b',type:'dashed'}}]}},
+      {name:'成交量',type:'bar',xAxisIndex:1,yAxisIndex:1,data:volData,itemStyle:{color:'rgba(59,130,246,0.3)'}}
+    ],
+    tooltip:{trigger:'axis'},
+  });
+}
+
+function renderKline(data){
+  const dom = document.getElementById('klineChart');
+  dom.innerHTML='';
+  if(klineChart) klineChart.dispose();
+
+  const klines = data.klines || [];
+  const dates = klines.map(k=>k[0]);
+  const isIntra = data.type==='1min'||data.type==='5min';
+  const hasMA = data.type==='day'||data.type==='week'||data.type==='month';
+
+  klineChart = echarts.init(dom,'dark');
+  const series = [
+    {name:'K线',type:'candlestick',xAxisIndex:0,yAxisIndex:0,
+     data:klines.map(k=>[k[1],k[4],k[3],k[2]]),
+     itemStyle:{color:'#ef4444',color0:'#22c55e',borderColor:'#ef4444',borderColor0:'#22c55e'}},
+  ];
+
+  if(hasMA && klines[0] && klines[0].length>=9){
+    series.push({name:'MA5',type:'line',xAxisIndex:0,yAxisIndex:0,data:klines.map(k=>k[6]),smooth:true,lineStyle:{width:1,color:'#f59e0b'},symbol:'none'});
+    series.push({name:'MA10',type:'line',xAxisIndex:0,yAxisIndex:0,data:klines.map(k=>k[7]),smooth:true,lineStyle:{width:1,color:'#3b82f6'},symbol:'none'});
+    series.push({name:'MA20',type:'line',xAxisIndex:0,yAxisIndex:0,data:klines.map(k=>k[8]),smooth:true,lineStyle:{width:1,color:'#a855f7'},symbol:'none'});
+  }
+
+  series.push({name:'量',type:'bar',xAxisIndex:1,yAxisIndex:1,data:klines.map(k=>{const o=k[1],c=k[2];return{value:k[5]||0,itemStyle:{color:c>=o?'#ef4444':'#22c55e'}};})});
+
+  klineChart.setOption({
+    backgroundColor:'#0f172a',animation:false,
+    grid:[{left:'8%',right:'3%',top:'5%',height:'55%'},{left:'8%',right:'3%',top:'68%',height:'25%'}],
+    xAxis:[
+      {type:'category',data:dates,gridIndex:0,axisLine:{lineStyle:{color:'#334155'}},axisLabel:{color:'#94a3b8',fontSize:9},boundaryGap:true},
+      {type:'category',data:dates,gridIndex:1,axisLine:{lineStyle:{color:'#334155'}},axisLabel:{show:false},boundaryGap:true}
+    ],
+    yAxis:[
+      {type:'value',gridIndex:0,scale:true,splitLine:{lineStyle:{color:'#1e293b'}},axisLabel:{color:'#94a3b8',fontSize:9}},
+      {type:'value',gridIndex:1,splitLine:{show:false},axisLabel:{color:'#94a3b8',fontSize:8}}
+    ],
+    series:series,
+    tooltip:{trigger:'axis',axisPointer:{type:'cross'}},
+  });
+}
+
+function toggleWatchFromModal(){
+  if(!modalStock) return;
+  if(watchlist.has(modalStock.code)){
+    removeWatch(modalStock.code);
+    document.getElementById('modalStarBtn').textContent = '☆ 加入自选';
+    document.getElementById('modalStarBtn').style.background = 'var(--gold)';
+    document.getElementById('modalStarBtn').style.color = '#000';
+  } else {
+    addWatch(modalStock.code);
+    document.getElementById('modalStarBtn').textContent = '⭐ 取消自选';
+    document.getElementById('modalStarBtn').style.background = '#ef4444';
+    document.getElementById('modalStarBtn').style.color = '#fff';
+  }
+}
+
+function closeModal(){
+  document.getElementById('klineModal').classList.remove('show');
+  if(klineChart){ klineChart.dispose(); klineChart=null; }
+}
+
+// ============================
+// Helpers
+// ============================
+function esc(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function chgSign(v){ return v>=0?'+'+v.toFixed(2):v.toFixed(2); }
+
+// ============================
+// Init
+// ============================
+(async function init(){
+  try{
+    const data = await A.get('/api/watchlist');
+    watchlist = new Set(data.data.map(s=>s.code));
+  }catch(e){}
+  loadStocks();
+})();
+</script>
+</body>
+</html>

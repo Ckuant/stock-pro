@@ -1,0 +1,43 @@
+module.exports = {
+  apps: [
+    {
+      name: "stock-assistant-pro",
+      script: "run.py",
+      interpreter: "python",
+      cwd: __dirname,
+      max_restarts: -1,
+      restart_delay: 10000,
+      env: {
+        PORT: "8000",
+        PHASE2_WORKERS: "8",
+        STOCK_API_TIMEOUT: "15",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      },
+      log_date_format: "YYYY-MM-DD HH:mm:ss",
+      error_file: "./logs/err.log",
+      out_file: "./logs/out.log",
+      merge_logs: true,
+      autorestart: true,
+      watch: false,
+      max_memory_restart: "512M",
+    },
+    {
+      name: "stock-keep-alive",
+      script: "keep_alive.py",
+      interpreter: "python",
+      cwd: __dirname,
+      max_restarts: -1,
+      restart_delay: 10000,
+      env: {
+        KEEP_ALIVE_URL: "http://127.0.0.1:8000",
+        KEEP_ALIVE_INTERVAL: "300",
+      },
+      log_date_format: "YYYY-MM-DD HH:mm:ss",
+      error_file: "./logs/keep-err.log",
+      out_file: "./logs/keep-out.log",
+      merge_logs: true,
+      autorestart: true,
+      watch: false,
+    },
+  ],
+};
